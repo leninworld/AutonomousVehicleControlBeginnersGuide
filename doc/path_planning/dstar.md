@@ -10,11 +10,11 @@ D* [1] is meant to reuse that work. It searches backward, from the goal toward t
 
 ![The D* search spreading backward from the goal, finding the first path, and processing the changed map after a new obstacle blocks that path](/src/simulations/path_planning/dstar_path_planning/dstar_search.gif)
 
-*The grid search of the D* simulation. The first search runs from the goal to the start. A new rectangular obstacle then blocks the path, and D* repairs the costs and parent pointers before extracting another path.*
+*The grid search of the D\* simulation. The first search runs from the goal to the start. A new rectangular obstacle then blocks the path, and D\* repairs the costs and parent pointers before extracting another path.*
 
 ![A vehicle following the first course, detecting a new obstacle, and switching to the replanned course](/src/simulations/path_planning/dstar_path_planning/dstar_navigate.gif)
 
-*The navigation part of the simulation. The grid paths are fitted with cubic splines and followed with Pure Pursuit. The spline and controller show how the result can be used; they are not parts of D*.*
+*The navigation part of the simulation. The grid paths are fitted with cubic splines and followed with Pure Pursuit. The spline and controller show how the result can be used; they are not parts of D\*.*
 
 **Run it** from the repository root: `python src/simulations/path_planning/dstar_path_planning/dstar_path_planning.py` ([code on GitHub](/src/simulations/path_planning/dstar_path_planning)).
 
@@ -62,7 +62,7 @@ q_\mathrm{new}(n) & \text{if } n \text{ is NEW} \\
 \tag{3}
 \end{equation*}
 
-It then sets $q(n) \leftarrow q_\mathrm{new}(n)$, tags the cell OPEN and adds an entry to the priority queue. Thus $k$ remembers the smallest cost associated with the cell since it was put on OPEN: an OPEN cell keeps its smaller key, and a CLOSED cell that is opened again compares its old cost with its new one. `_process_state()` checks only whether the popped entry's cell is currently tagged OPEN; it does not check whether the entry holds the cell's current priority. A cell that was CLOSED and then opened again can therefore be popped through an older, lower-priority entry before the cell with the smallest current $k$. In the measured replanning run below, this happens on 56 pops, with the popped $k$ as much as 11.59 cells above the smallest $k$ then on OPEN; the returned path still costs 88.69 cells.
+It then sets $q(n) \leftarrow q_\mathrm{new}(n)$, tags the cell OPEN and adds an entry to the priority queue. Thus $k$ remembers the smallest cost associated with the cell since it was put on OPEN: an OPEN cell keeps its smaller key, and a CLOSED cell that is opened again compares its old cost with its new one. `_process_state()` checks only whether the popped entry's cell is currently tagged OPEN; it does not check whether the entry holds the cell's current priority. A cell that was CLOSED and then opened again can therefore be popped through an older entry with a smaller priority value before the cell with the smallest current $k$. In the measured replanning run below, this happens on 56 pops, with the popped $k$ as much as 11.59 cells above the smallest $k$ then on OPEN; the returned path still costs 88.69 cells.
 
 ### LOWER and RAISE states
 
@@ -93,6 +93,14 @@ $$
 $$
 
 so $k$ decides the order and distance to the vehicle only breaks a tie between equal keys. Using (4) for the original D* repair can take a state with a larger $k$ before a state with a smaller $k$ and break its RAISE/LOWER propagation; [#517](https://github.com/ShisatoYano/AutonomousVehicleControlBeginnersGuide/issues/517) records the correction to the intended order. As the stale-entry behavior above shows, this implementation does not always achieve strict $k$ order. Strict $k$ order is not a rule for every D* variant: Focussed D* [2] uses a heuristic to focus repairs as well as the first search.
+
+The queue rebuild has 465 OPEN cells in the simulation scenario. All 120 cells of the new obstacle are on OPEN because `update_obstacles()` inserted them. In (column, row) coordinates, the first 10 cells in order (4) are cells of that obstacle. Across those 10 cells, $k$ ranges from 60.48 to 63.55 cells and $h_v$ ranges from 22.47 to 25.55 cells. Order (5) instead starts near the goal at $(115,20)$, where $k=5.00$ and $h_v=85.71$ cells, because its smaller $k$ comes first.
+
+```{figure} figures/dstar_open_order.svg
+:alt: The same D* OPEN cells after the replan queue rebuild, shown twice. The new obstacle is outlined. Insets number the first 10 cells by k plus distance to the vehicle and by k first with distance breaking ties. The first order starts with cells of the new obstacle, while the second starts near the goal.
+
+The 465 OPEN cells immediately after `replan()` rebuilds the queue in the `dstar_path_planning.py` scenario. The blue dot is the vehicle's current cell, orange cells are OPEN, and the inset numbers the first 10 cells in each order; numbering all 465 would hide the map. The new obstacle is outlined in the obstacle color while its cells retain their orange OPEN coloring. All first 10 cells in (4) belong to that obstacle; the first is $(52,21)$, with $k=61.73$ and $h_v=24.17$ cells. Order (5) starts near the goal at $(115,20)$, with $k=5.00$ and $h_v=85.71$ cells. Coordinates are (column, row). The cells are shown before repair starts, so stale entries have not changed the order.
+```
 
 ## Algorithm
 
@@ -165,7 +173,7 @@ Stopping earlier would remove one source of extra work, but it would not change 
 
    <details><summary>Answer</summary>
 
-   This `replan()` drains OPEN instead of stopping when the vehicle's cell is settled. Its queue is intended to put $k$ first, with distance only as a tie-breaker, while the new search uses $k+h_v$ and stops at the vehicle cell. On this map, replanning therefore spreads much farther than the focused new search.
+   Most of the work is the unfinished first search, which continues because `replan()` drains OPEN instead of stopping when the vehicle's cell is settled. Its queue is intended to put $k$ first, with distance only as a tie-breaker, while the new search uses $k+h_v$ and stops at the vehicle cell. On this map, replanning therefore spreads much farther than the focused new search.
 
    </details>
 
@@ -176,5 +184,5 @@ This section has its theory. The code walkthrough, experiments and exercises are
 ## References
 
 1. A. Stentz, "Optimal and Efficient Path Planning for Partially-Known Environments", Proceedings of the IEEE International Conference on Robotics and Automation (ICRA), vol. 4, pp. 3310–3317, 1994. The original D* algorithm on which the repository implementation is based. [PDF](https://publications.ri.cmu.edu/storage/publications/pub_files/pub1/stentz_anthony__tony__1994_1/stentz_anthony__tony__1994_1.pdf)
-2. A. Stentz, "The Focussed D* Algorithm for Real-Time Replanning", Proceedings of the Fourteenth International Joint Conference on Artificial Intelligence (IJCAI), pp. 1662–1668, 1995. [PDF](https://www.ijcai.org/Proceedings/95-2/Papers/082.pdf)
+2. A. Stentz, "The Focussed D* Algorithm for Real-Time Replanning", Proceedings of the Fourteenth International Joint Conference on Artificial Intelligence (IJCAI), pp. 1652–1659, 1995. [PDF](https://www.ijcai.org/Proceedings/95-2/Papers/082.pdf)
 3. S. Koenig and M. Likhachev, "D* Lite", Proceedings of the Eighteenth National Conference on Artificial Intelligence (AAAI), pp. 476–483, 2002. Later related work; D* Lite is algorithmically different from the original D* used here. [PDF](https://aaai.org/Papers/AAAI/2002/AAAI02-072.pdf)
